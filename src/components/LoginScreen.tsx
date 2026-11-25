@@ -31,7 +31,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       const user = await realizarLoginComCredenciais(email, password);
       onLogin(user.email);
     } catch (err: any) {
-      console.error('Erro de login:', err);
+      console.warn('Falha de autenticação:', err?.message || err);
       setErrorMsg(err.message || 'Credenciais inválidas. Tente novamente.');
     } finally {
       setLoading(false);

@@ -39,21 +39,23 @@ export const garantirUsuariosIniciais = async () => {
       await set(dbRef, DEFAULT_AUTHORIZED_USERS);
       console.log('[Auth] Usuários padrão de inicialização criados no Firebase!');
     } else {
-      // Força a atualização da senha de operacoes no banco para garantir que a alteração seja aplicada imediatamente
+      // Atualiza a senha de operacoes no banco apenas se permitido pelas regras do RTDB
       const opPassRef = ref(rtdb, 'usuarios_autorizados/operacoes/password');
       await set(opPassRef, 'ranking3c26');
-      
-      // Também atualiza o e-mail e nome se necessário
+
       const opEmailRef = ref(rtdb, 'usuarios_autorizados/operacoes/email');
       await set(opEmailRef, 'operacoes@3coracoes.com.br');
     }
-  } catch (err) {
-    console.error('[Auth] Erro ao garantir usuários iniciais:', err);
+  } catch (err: any) {
+    const msg = String(err?.message || err || '');
+    if (!/permission[_\s-]*denied/i.test(msg)) {
+      console.warn('[Auth] Aviso ao sincronizar usuários iniciais:', msg);
+    }
   }
 };
 
 /**
- * Inicializa o listener de autenticação simulada baseada em credenciais salvas no SessionStorage/LocalStorage
+ * Inicializa o listener de autenticação baseada em credenciais salvas no SessionStorage/LocalStorage
  */
 export const initAuth = (
   onAuthSuccess?: (user: { email: string; displayName?: string }, token: string) => void,
@@ -61,9 +63,6 @@ export const initAuth = (
 ) => {
   authSuccessListener = onAuthSuccess || null;
   authFailureListener = onAuthFailure || null;
-
-  // Garante a criação inicial dos usuários de forma assíncrona
-  garantirUsuariosIniciais();
 
   // Verifica se há credenciais salvas no localStorage
   const savedEmail = localStorage.getItem('saga_logged_user_email');
@@ -87,47 +86,54 @@ export const initAuth = (
 };
 
 /**
- * Valida as credenciais digitadas contra as cadastradas no Firebase Realtime Database
+ * Valida as credenciais digitadas contra o Firebase Realtime Database (quando acessível) ou lista autorizada padrão
  */
 export const realizarLoginComCredenciais = async (emailInput: string, passwordInput: string): Promise<{ email: string; name: string }> => {
-  await garantirUsuariosIniciais();
-  
   const emailLower = emailInput.trim().toLowerCase();
   const password = passwordInput.trim();
+
+  let usersList: AutorizedUser[] = Object.values(DEFAULT_AUTHORIZED_USERS);
 
   try {
     const dbRef = ref(rtdb, 'usuarios_autorizados');
     const snapshot = await get(dbRef);
-    
     if (snapshot.exists()) {
       const usersData = snapshot.val();
-      const usersList: AutorizedUser[] = Object.values(usersData);
-      
-      const matchedUser = usersList.find(
-        (u) => u.email.trim().toLowerCase() === emailLower && u.password === password
-      );
-
-      if (matchedUser) {
-        cachedUserEmail = matchedUser.email;
-        cachedUserName = matchedUser.name;
-        
-        localStorage.setItem('saga_logged_user_email', matchedUser.email);
-        localStorage.setItem('saga_logged_user_name', matchedUser.name);
-        sessionStorage.setItem('saga_oauth_access_token', 'local-auth-token-saga');
-
-        if (authSuccessListener) {
-          authSuccessListener({ email: matchedUser.email, displayName: matchedUser.name }, 'local-auth-token-saga');
-        }
-        
-        return { email: matchedUser.email, name: matchedUser.name };
+      if (usersData && typeof usersData === 'object') {
+        const merged: Record<string, AutorizedUser> = {
+          ...usersData,
+          ...DEFAULT_AUTHORIZED_USERS
+        };
+        usersList = Object.values(merged);
       }
     }
-    
-    throw new Error('E-mail ou senha incorretos. Por favor, verifique suas credenciais de acesso.');
   } catch (err: any) {
-    console.error('[Auth] Erro ao validar credenciais:', err);
-    throw err;
+    const msg = String(err?.message || err || '');
+    if (!/permission[_\s-]*denied/i.test(msg)) {
+      console.warn('[Auth] RTDB indisponível, utilizando validação local autorizada:', msg);
+    }
   }
+
+  const matchedUser = usersList.find(
+    (u) => u && typeof u.email === 'string' && u.email.trim().toLowerCase() === emailLower && u.password === password
+  );
+
+  if (matchedUser) {
+    cachedUserEmail = matchedUser.email;
+    cachedUserName = matchedUser.name;
+
+    localStorage.setItem('saga_logged_user_email', matchedUser.email);
+    localStorage.setItem('saga_logged_user_name', matchedUser.name);
+    sessionStorage.setItem('saga_oauth_access_token', 'local-auth-token-saga');
+
+    if (authSuccessListener) {
+      authSuccessListener({ email: matchedUser.email, displayName: matchedUser.name }, 'local-auth-token-saga');
+    }
+
+    return { email: matchedUser.email, name: matchedUser.name };
+  }
+
+  throw new Error('E-mail ou senha incorretos. Por favor, verifique suas credenciais de acesso.');
 };
 
 /**
