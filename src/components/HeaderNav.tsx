@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, MapPin, SlidersHorizontal, Monitor, Trophy, TableProperties, Maximize, Minimize, LogOut, User, Mail } from 'lucide-react';
+import { Calendar, MapPin, SlidersHorizontal, Monitor, Trophy, TableProperties, Maximize, Minimize, LogOut, User, Mail, UserPlus } from 'lucide-react';
 import { PeriodPreset } from '../types';
 
 interface HeaderNavProps {
@@ -8,8 +8,8 @@ interface HeaderNavProps {
   periodLabel: string;
   siteLabel: string;
   totalOperatorsCount?: number;
-  activeView?: 'showcase' | 'list';
-  onToggleView?: (view: 'showcase' | 'list') => void;
+  activeView?: 'showcase' | 'list' | 'cadastro';
+  onToggleView?: (view: 'showcase' | 'list' | 'cadastro') => void;
   userEmail?: string | null;
   onLogout?: () => void;
   onOpenGoogleSheetsModal?: () => void;
@@ -159,6 +159,32 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
             </svg>
           </div>
         </div>
+
+        {/* Botão de Acesso à Página Cadastro */}
+        {onToggleView && (
+          <button
+            onClick={() => onToggleView(activeView === 'cadastro' ? 'list' : 'cadastro')}
+            title="Gerenciar e-mails Google cadastrados para acesso ao sistema"
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-xs backdrop-blur-md transition-all duration-200 cursor-pointer select-none shrink-0 ${
+              activeView === 'cadastro'
+                ? 'bg-[#0f2444] border-[#0f2444] text-white shadow-md'
+                : 'bg-sky-500/10 hover:bg-sky-500/20 border-sky-300/80 text-sky-950'
+            }`}
+          >
+            <div
+              className={`w-5 h-5 rounded-full flex items-center justify-center shadow-2xs ${
+                activeView === 'cadastro'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-sky-600 text-white'
+              }`}
+            >
+              <UserPlus className="w-3 h-3" />
+            </div>
+            <span className="text-[11px] font-black tracking-tight uppercase font-heading">
+              Cadastro
+            </span>
+          </button>
+        )}
 
         {/* Botão e Indicador de Modo Tela Cheia — Design Executivo e Elegante */}
         <button

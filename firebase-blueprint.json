@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "AuthorizedEmail": {
+      "title": "AuthorizedEmail",
+      "description": "Google email address authorized to sign in and access the SAGA WMS dashboard.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Normalized lowercase Google email address."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name or department of the authorized user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "operador"],
+          "description": "Authorization role for the user."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the registered Google email currently has access."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who registered this email."
+        },
+        "createdByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 128,
+          "description": "Email of the user who registered this email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the email was registered."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was last updated."
+        }
+      },
+      "required": [
+        "email",
+        "name",
+        "role",
+        "active",
+        "createdByUid",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/authorized_emails/{emailId}": {
+      "schema": {
+        "$ref": "#/entities/AuthorizedEmail"
+      },
+      "description": "Allowlist of Google emails permitted to log into the application."
+    }
+  }
+}
