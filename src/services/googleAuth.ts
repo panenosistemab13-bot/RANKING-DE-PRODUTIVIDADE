@@ -1,165 +1,159 @@
-import {
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  User
-} from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
-import {
-  normalizeGoogleEmail,
-  verificarEmailGoogleAutorizado
-} from './authorizedEmails';
+import { ref, get, set } from 'firebase/database';
+import { rtdb } from './firebase';
 
-let cachedAccessToken: string | null = sessionStorage.getItem('saga_oauth_access_token');
+export interface AutorizedUser {
+  email: string;
+  name: string;
+  password?: string;
+}
+
+// Lista padrão de usuários iniciais caso o banco esteja vazio
+const DEFAULT_AUTHORIZED_USERS: Record<string, AutorizedUser> = {
+  "admin": {
+    "email": "panenosistemab13@gmail.com",
+    "name": "Administrador SAGA",
+    "password": "trescafe2029"
+  },
+  "operacoes": {
+    "email": "operacoes@3coracoes.com.br",
+    "name": "Operações SAGA",
+    "password": "ranking3c26"
+  }
+};
+
+let cachedUserEmail: string | null = null;
+let cachedUserName: string | null = null;
+
+// Callbacks do listener
+let authSuccessListener: ((user: { email: string; displayName?: string }, token: string) => void) | null = null;
+let authFailureListener: (() => void) | null = null;
 
 /**
- * Inicializa o listener oficial de autenticação Google via Firebase Auth
- * e valida se o e-mail Google está cadastrado na coleção authorized_emails.
+ * Inicializa a lista de usuários no banco de dados se estiver vazia
+ */
+export const garantirUsuariosIniciais = async () => {
+  try {
+    const dbRef = ref(rtdb, 'usuarios_autorizados');
+    const snapshot = await get(dbRef);
+    if (!snapshot.exists()) {
+      await set(dbRef, DEFAULT_AUTHORIZED_USERS);
+      console.log('[Auth] Usuários padrão de inicialização criados no Firebase!');
+    } else {
+      // Atualiza a senha de operacoes no banco apenas se permitido pelas regras do RTDB
+      const opPassRef = ref(rtdb, 'usuarios_autorizados/operacoes/password');
+      await set(opPassRef, 'ranking3c26');
+
+      const opEmailRef = ref(rtdb, 'usuarios_autorizados/operacoes/email');
+      await set(opEmailRef, 'operacoes@3coracoes.com.br');
+    }
+  } catch (err: any) {
+    const msg = String(err?.message || err || '');
+    if (!/permission[_\s-]*denied/i.test(msg)) {
+      console.warn('[Auth] Aviso ao sincronizar usuários iniciais:', msg);
+    }
+  }
+};
+
+/**
+ * Inicializa o listener de autenticação baseada em credenciais salvas no SessionStorage/LocalStorage
  */
 export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: (reason?: string) => void
+  onAuthSuccess?: (user: { email: string; displayName?: string }, token: string) => void,
+  onAuthFailure?: () => void
 ) => {
-  const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-    if (!firebaseUser || !firebaseUser.email) {
-      cachedAccessToken = null;
-      sessionStorage.removeItem('saga_oauth_access_token');
-      localStorage.removeItem('saga_logged_user_email');
-      localStorage.removeItem('saga_logged_user_name');
-      onAuthFailure?.();
-      return;
+  authSuccessListener = onAuthSuccess || null;
+  authFailureListener = onAuthFailure || null;
+
+  // Verifica se há credenciais salvas no localStorage
+  const savedEmail = localStorage.getItem('saga_logged_user_email');
+  const savedName = localStorage.getItem('saga_logged_user_name');
+  
+  if (savedEmail && savedName) {
+    cachedUserEmail = savedEmail;
+    cachedUserName = savedName;
+    if (onAuthSuccess) {
+      onAuthSuccess({ email: savedEmail, displayName: savedName }, 'local-auth-token-saga');
     }
-
-    const email = normalizeGoogleEmail(firebaseUser.email);
-
-    if (!firebaseUser.emailVerified) {
-      await signOut(auth).catch(() => {});
-      cachedAccessToken = null;
-      sessionStorage.removeItem('saga_oauth_access_token');
-      localStorage.removeItem('saga_logged_user_email');
-      localStorage.removeItem('saga_logged_user_name');
-      onAuthFailure?.(`A conta Google "${email}" não possui e-mail verificado.`);
-      return;
-    }
-
-    try {
-      const { authorized } = await verificarEmailGoogleAutorizado(email);
-      if (!authorized) {
-        await signOut(auth).catch(() => {});
-        cachedAccessToken = null;
-        sessionStorage.removeItem('saga_oauth_access_token');
-        localStorage.removeItem('saga_logged_user_email');
-        localStorage.removeItem('saga_logged_user_name');
-        onAuthFailure?.(
-          `Acesso negado: o e-mail Google "${email}" não está cadastrado no sistema. Solicite o cadastro na página Cadastro.`
-        );
-        return;
-      }
-
-      const token = cachedAccessToken || sessionStorage.getItem('saga_oauth_access_token') || (await firebaseUser.getIdToken());
-      cachedAccessToken = token;
-      sessionStorage.setItem('saga_oauth_access_token', token);
-      localStorage.setItem('saga_logged_user_email', email);
-      if (firebaseUser.displayName) {
-        localStorage.setItem('saga_logged_user_name', firebaseUser.displayName);
-      }
-
-      onAuthSuccess?.(firebaseUser, token);
-    } catch (err: any) {
-      console.error('[Auth] Erro ao verificar cadastro do e-mail Google:', err);
-      await signOut(auth).catch(() => {});
-      cachedAccessToken = null;
-      sessionStorage.removeItem('saga_oauth_access_token');
-      localStorage.removeItem('saga_logged_user_email');
-      localStorage.removeItem('saga_logged_user_name');
-      onAuthFailure?.('Não foi possível validar seu cadastro no momento. Tente novamente.');
-    }
-  });
-
-  return unsubscribe;
-};
-
-/**
- * Realiza login com Conta Google via Firebase Auth Popup
- * e bloqueia o acesso caso o e-mail não esteja cadastrado no app.
- */
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string }> => {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    const firebaseUser = result.user;
-
-    if (!firebaseUser || !firebaseUser.email) {
-      await signOut(auth).catch(() => {});
-      throw new Error('Não foi possível identificar o e-mail da conta Google selecionada.');
-    }
-
-    const email = normalizeGoogleEmail(firebaseUser.email);
-
-    if (!firebaseUser.emailVerified) {
-      await signOut(auth).catch(() => {});
-      throw new Error(`O e-mail Google "${email}" precisa estar verificado para acessar.`);
-    }
-
-    const { authorized } = await verificarEmailGoogleAutorizado(email);
-    if (!authorized) {
-      await signOut(auth).catch(() => {});
-      cachedAccessToken = null;
-      sessionStorage.removeItem('saga_oauth_access_token');
-      localStorage.removeItem('saga_logged_user_email');
-      localStorage.removeItem('saga_logged_user_name');
-      throw new Error(
-        `Acesso bloqueado: o e-mail Google "${email}" não está cadastrado no aplicativo. Peça a um usuário autorizado para adicioná-lo na página Cadastro.`
-      );
-    }
-
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const token = credential?.accessToken || (await firebaseUser.getIdToken());
-    cachedAccessToken = token;
-    sessionStorage.setItem('saga_oauth_access_token', token);
-    localStorage.setItem('saga_logged_user_email', email);
-    if (firebaseUser.displayName) {
-      localStorage.setItem('saga_logged_user_name', firebaseUser.displayName);
-    }
-
-    return { user: firebaseUser, accessToken: token };
-  } catch (error: any) {
-    const code = error?.code || '';
-    if (code === 'auth/popup-closed-by-user') {
-      throw new Error('Janela de login do Google foi fechada antes da conclusão.');
-    }
-    if (code === 'auth/popup-blocked') {
-      throw new Error('O pop-up de login do Google foi bloqueado pelo navegador. Libere os pop-ups e tente novamente.');
-    }
-    if (code === 'auth/cancelled-popup-request') {
-      throw new Error('Solicitação de login cancelada. Tente novamente.');
-    }
-    throw error;
+  } else {
+    if (onAuthFailure) onAuthFailure();
   }
+
+  // Retorna uma função de unsubscribe fictícia
+  return () => {
+    authSuccessListener = null;
+    authFailureListener = null;
+  };
 };
 
 /**
- * Obtém o token de acesso em cache
+ * Valida as credenciais digitadas contra o Firebase Realtime Database (quando acessível) ou lista autorizada padrão
+ */
+export const realizarLoginComCredenciais = async (emailInput: string, passwordInput: string): Promise<{ email: string; name: string }> => {
+  const emailLower = emailInput.trim().toLowerCase();
+  const password = passwordInput.trim();
+
+  let usersList: AutorizedUser[] = Object.values(DEFAULT_AUTHORIZED_USERS);
+
+  try {
+    const dbRef = ref(rtdb, 'usuarios_autorizados');
+    const snapshot = await get(dbRef);
+    if (snapshot.exists()) {
+      const usersData = snapshot.val();
+      if (usersData && typeof usersData === 'object') {
+        const merged: Record<string, AutorizedUser> = {
+          ...usersData,
+          ...DEFAULT_AUTHORIZED_USERS
+        };
+        usersList = Object.values(merged);
+      }
+    }
+  } catch (err: any) {
+    const msg = String(err?.message || err || '');
+    if (!/permission[_\s-]*denied/i.test(msg)) {
+      console.warn('[Auth] RTDB indisponível, utilizando validação local autorizada:', msg);
+    }
+  }
+
+  const matchedUser = usersList.find(
+    (u) => u && typeof u.email === 'string' && u.email.trim().toLowerCase() === emailLower && u.password === password
+  );
+
+  if (matchedUser) {
+    cachedUserEmail = matchedUser.email;
+    cachedUserName = matchedUser.name;
+
+    localStorage.setItem('saga_logged_user_email', matchedUser.email);
+    localStorage.setItem('saga_logged_user_name', matchedUser.name);
+    sessionStorage.setItem('saga_oauth_access_token', 'local-auth-token-saga');
+
+    if (authSuccessListener) {
+      authSuccessListener({ email: matchedUser.email, displayName: matchedUser.name }, 'local-auth-token-saga');
+    }
+
+    return { email: matchedUser.email, name: matchedUser.name };
+  }
+
+  throw new Error('E-mail ou senha incorretos. Por favor, verifique suas credenciais de acesso.');
+};
+
+/**
+ * Mantemos a assinatura googleSignIn para compatibilidade de fluxo no frontend
+ */
+export const googleSignIn = async (): Promise<any> => {
+  throw new Error('Google OAuth desativado. Por favor, utilize o login por e-mail e senha.');
+};
+
+/**
+ * Obtém o token de acesso em cache (fictício para satisfazer o googleSheets)
  */
 export const getAccessToken = async (): Promise<string | null> => {
-  if (cachedAccessToken) return cachedAccessToken;
-  const fromSession = sessionStorage.getItem('saga_oauth_access_token');
-  if (fromSession) {
-    cachedAccessToken = fromSession;
-    return fromSession;
-  }
-  if (auth.currentUser) {
-    const idToken = await auth.currentUser.getIdToken();
-    return idToken;
-  }
-  return null;
+  return sessionStorage.getItem('saga_oauth_access_token');
 };
 
 /**
  * Define o token de acesso manualmente
  */
 export const setAccessToken = (token: string | null) => {
-  cachedAccessToken = token;
   if (token) {
     sessionStorage.setItem('saga_oauth_access_token', token);
   } else {
@@ -171,11 +165,12 @@ export const setAccessToken = (token: string | null) => {
  * Realiza o logout (Sign out)
  */
 export const logoutGoogle = async () => {
-  cachedAccessToken = null;
-  sessionStorage.removeItem('saga_oauth_access_token');
+  cachedUserEmail = null;
+  cachedUserName = null;
   localStorage.removeItem('saga_logged_user_email');
   localStorage.removeItem('saga_logged_user_name');
-  await signOut(auth);
+  sessionStorage.removeItem('saga_oauth_access_token');
+  if (authFailureListener) authFailureListener();
 };
 
 /**
@@ -183,3 +178,4 @@ export const logoutGoogle = async () => {
  */
 export const googleSignOut = logoutGoogle;
 export const initGoogleAuth = initAuth;
+

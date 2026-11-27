@@ -1,9 +1,8 @@
 {
   "projectId": "ranking-produtividade",
   "appId": "1:181567822869:web:fedb3de9873b343337021c",
-  "apiKey": "AIzaSyBvGyzCIAkDwH_nbntsBxzeJz_Lf5NEjLA",
+  "apiKey": "AIzaSyAjvxb53P5h3HgLrmOI3Q85jEd8t0M7gOI",
   "authDomain": "ranking-produtividade.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-remixrankingdepr-e566d321-4b2d-422e-ad46-9f8b05e4ed20",
   "storageBucket": "ranking-produtividade.firebasestorage.app",
   "messagingSenderId": "181567822869",
   "measurementId": "",

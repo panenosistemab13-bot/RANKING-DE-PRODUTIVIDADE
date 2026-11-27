@@ -6,7 +6,6 @@ import { LayerResumoGeral } from './components/LayerResumoGeral';
 import { LayerRankingTable } from './components/LayerRankingTable';
 import { LayerCinematicShowcase } from './components/LayerCinematicShowcase';
 import { LoginScreen } from './components/LoginScreen';
-import { CadastroPage } from './components/CadastroPage';
 import { ModalGoogleSheetsScript } from './components/ModalGoogleSheetsScript';
 import { EMPTY_OPERATORS, EMPTY_KPIS } from './data/productivityData';
 import { OperatorSummary, DashboardKPIs, PeriodPreset } from './types';
@@ -72,25 +71,25 @@ function formatarFrasePeriodo(label: string | null | undefined, operators: Opera
 }
 
 export default function App() {
-  // Autenticação de Usuário Google e Controle de Sessão Real
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
-  const [authError, setAuthError] = useState<string | null>(null);
+  // Autenticação de Usuário e Controle de Sessão Real
+  const [userEmail, setUserEmail] = useState<string | null>(() => {
+    return sessionStorage.getItem('saga_oauth_access_token') ? localStorage.getItem('saga_logged_user_email') : null;
+  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    return !!sessionStorage.getItem('saga_oauth_access_token') && !!localStorage.getItem('saga_logged_user_email');
+  });
 
   useEffect(() => {
     const unsubscribe = initAuth(
-      (user) => {
-        setUserEmail(user.email || null);
+      (user, token) => {
+        setUserEmail(user.email);
         setIsAuthenticated(true);
-        setAuthError(null);
-        setIsCheckingAuth(false);
+        localStorage.setItem('saga_logged_user_email', user.email || '');
       },
-      (reason) => {
+      () => {
         setIsAuthenticated(false);
         setUserEmail(null);
-        if (reason) setAuthError(reason);
-        setIsCheckingAuth(false);
+        localStorage.removeItem('saga_logged_user_email');
       }
     );
     return () => {
@@ -101,8 +100,7 @@ export default function App() {
   const handleLogin = (email: string) => {
     setUserEmail(email);
     setIsAuthenticated(true);
-    setAuthError(null);
-    setIsCheckingAuth(false);
+    localStorage.setItem('saga_logged_user_email', email);
   };
 
   const handleLogout = async () => {
@@ -113,12 +111,11 @@ export default function App() {
     }
     setUserEmail(null);
     setIsAuthenticated(false);
-    setAuthError(null);
-    setViewMode('list');
+    localStorage.removeItem('saga_logged_user_email');
   };
 
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('reference');
-  const [viewMode, setViewMode] = useState<'showcase' | 'list' | 'cadastro'>('list');
+  const [viewMode, setViewMode] = useState<'showcase' | 'list'>('list');
   const [selectedActivity, setSelectedActivity] = useState<string>('TODAS AS ATIVIDADES');
   const [selectedTurno, setSelectedTurno] = useState<string>('TODOS');
   const [selectedOperator, setSelectedOperator] = useState<string | null>(null);
@@ -371,8 +368,7 @@ export default function App() {
     return (
       <LoginScreen
         onLogin={handleLogin}
-        externalError={authError}
-        isCheckingAuth={isCheckingAuth}
+        defaultEmail={userEmail || 'panenosistemab13@gmail.com'}
       />
     );
   }
@@ -415,12 +411,7 @@ export default function App() {
               {/* =========================================================================
                   MODO 1: APRESENTAÇÃO 3D 4K CINEMATOGRÁFICA ISOLADA (PADRÃO AO ENTRAR)
                  ========================================================================= */}
-              {viewMode === 'cadastro' ? (
-                <CadastroPage
-                  currentUserEmail={userEmail}
-                  onBackToRanking={() => setViewMode('list')}
-                />
-              ) : viewMode === 'showcase' ? (
+              {viewMode === 'showcase' ? (
                 <section className="w-full flex-1 flex items-center justify-center">
                   <LayerCinematicShowcase
                     operators={filteredActiveOperators}
