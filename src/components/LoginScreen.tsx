@@ -87,7 +87,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </radialGradient>
           </defs>
           <ellipse cx="150" cy="120" rx="120" ry="50" fill="url(#holoGrad)" />
-          {/* Brazil Map Stylized Contour */}
           <path
             d="M130,80 Q150,60 170,70 T190,90 T180,120 T150,150 T120,130 T110,100 Z"
             fill="none"
@@ -96,10 +95,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             strokeDasharray="4 2"
             className="animate-pulse"
           />
-          {/* Glowing Grid Lines */}
           <line x1="50" y1="120" x2="250" y2="120" stroke="#00A8FF" strokeWidth="0.8" strokeOpacity="0.5" />
           <line x1="150" y1="50" x2="150" y2="180" stroke="#00A8FF" strokeWidth="0.8" strokeOpacity="0.5" />
-          {/* Tech Nodes */}
           <circle cx="150" cy="90" r="3" fill="#FFB000" className="animate-ping" />
           <circle cx="150" cy="90" r="2" fill="#FFFFFF" />
           <circle cx="170" cy="110" r="2.5" fill="#00A8FF" />
@@ -109,11 +106,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
       {/* 4. CENTRAL GLASSMORPHISM CARD */}
       <div className="relative z-30 w-full max-w-[450px] mx-4 transform scale-90 sm:scale-95 md:scale-100 transition-transform">
-        {/* Golden Reflection Below Card onto Pavement */}
         <div className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-4/5 h-20 bg-amber-500/30 blur-2xl rounded-full pointer-events-none" />
 
         <div className="w-full rounded-[28px] bg-[#061329]/90 backdrop-blur-2xl border border-[#1c3866] p-6 md:p-8 relative text-center text-white shadow-[0_25px_60px_rgba(0,0,0,0.9),0_0_50px_rgba(0,168,255,0.22)] overflow-visible">
-          {/* Cyan/Blue Inner Contour Glow */}
           <div className="absolute inset-0 rounded-[28px] border border-cyan-400/30 pointer-events-none shadow-[inset_0_0_20px_rgba(0,168,255,0.2)]" />
 
           {/* 5. FLOATING GOLDEN SHIELD BADGE */}
@@ -150,7 +145,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
           {/* 8. CREDENTIALS FORM */}
           <form onSubmit={handleSubmit} className="w-full max-w-[380px] mx-auto space-y-4 text-left">
-            {/* Campo E-mail */}
             <div className="space-y-1.5">
               <label className="block text-[10px] font-black text-slate-300 uppercase tracking-wider">
                 E-mail Corporativo
@@ -170,7 +164,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
             </div>
 
-            {/* Campo Senha */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="block text-[10px] font-black text-slate-300 uppercase tracking-wider">
@@ -199,7 +192,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
             </div>
 
-            {/* Botão Entrar */}
             <button
               type="submit"
               disabled={loading}

@@ -6,7 +6,7 @@
  * GID da Aba: 111123643
  */
 
-const FIREBASE_URL = "https://ranking-produtividade-default-rtdb.firebaseio.com/ranking_atual.json";
+const FIREBASE_URL = "https://produtividade-4b055-default-rtdb.firebaseio.com/ranking_atual.json";
 const GID_ALVO = "111123643";
 
 /**
@@ -278,6 +278,7 @@ function enviarAoFirebase(operators, label, activitiesList, dataInicio, dataFim)
     dataFim: dataFim || "20/09/2026",
     totalOperators: operators.length,
     totalProductivity: totalProd,
+    totalMovements: totalProd,
     timestamp: new Date().getTime(),
     updatedAt: new Date().toISOString()
   };
@@ -291,7 +292,12 @@ function enviarAoFirebase(operators, label, activitiesList, dataInicio, dataFim)
 
   try {
     const res = UrlFetchApp.fetch(FIREBASE_URL, options);
-    Logger.log("Resposta Firebase: " + res.getResponseCode());
+    const code = res.getResponseCode();
+    if (code !== 200) {
+      Logger.log("Erro Firebase (" + code + "): " + res.getContentText());
+    } else {
+      Logger.log("Sincronização Firebase OK (" + operators.length + " colaboradores)");
+    }
   } catch (err) {
     Logger.log("Erro ao enviar ao Firebase: " + err);
   }

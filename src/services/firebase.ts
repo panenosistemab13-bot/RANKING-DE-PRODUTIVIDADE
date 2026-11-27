@@ -1,21 +1,40 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
+import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
 import { getDatabase, ref, set, onValue, get, off } from "firebase/database";
 import { OperatorSummary } from "../types";
 
 export const firebaseConfig = {
-  apiKey: "AIzaSyAjvxb53P5h3HgLrmOI3Q85jEd8t0M7gOI",
-  authDomain: "ranking-produtividade.firebaseapp.com",
-  databaseURL: "https://ranking-produtividade-default-rtdb.firebaseio.com",
-  projectId: "ranking-produtividade",
-  storageBucket: "ranking-produtividade.firebasestorage.app",
-  messagingSenderId: "181567822869",
-  appId: "1:181567822869:web:b63d5dc8172d4ea037021c",
-  measurementId: "G-6W668QBFPD"
+  apiKey: "AIzaSyDfS1i8p_ZiYng-VYucFeuvd5kHDbkujF4",
+  authDomain: "produtividade-4b055.firebaseapp.com",
+  databaseURL: "https://produtividade-4b055-default-rtdb.firebaseio.com",
+  projectId: "produtividade-4b055",
+  storageBucket: "produtividade-4b055.firebasestorage.app",
+  messagingSenderId: "479606801143",
+  appId: "1:479606801143:web:1215a7d263f4419d3fc9f2",
+  measurementId: "G-3F6WHD0C90"
 };
 
 // Singleton Firebase initialization
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const rtdb = getDatabase(app);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const googleProvider = new GoogleAuthProvider();
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+  const errMsg = error instanceof Error ? error.message : String(error);
+  throw new Error(`Firestore ${operationType} (${path || 'root'}): ${errMsg}`);
+}
 
 export interface FirebaseRankingData {
   operators: OperatorSummary[];
@@ -305,6 +324,11 @@ export async function buscarRankingRealtime(): Promise<FirebaseRankingData | nul
   return null;
 }
 
+export function isPermissionDeniedError(err: unknown): boolean {
+  const msg = String((err as any)?.message || (err as any)?.code || err || '');
+  return /permission[_\s-]*denied/i.test(msg);
+}
+
 /**
  * Assina atualizações em tempo real do ranking no Firebase via WebSocket (onValue)
  * Puxa instantaneamente do servidor sempre que houver alteração, adição ou deleção na planilha.
@@ -330,12 +354,14 @@ export function ouvirRankingRealtime(
             activities: sheetActivities
           };
 
-          // Atualiza cache local instantâneo
+          // Atualiza cache local instantâneo (inclusive quando a lista foi esvaziada/apagada na planilha)
           try {
             localStorage.setItem(LOCAL_STORAGE_KEY_OPERATORS, JSON.stringify(normalizedOps));
             localStorage.setItem(LOCAL_STORAGE_KEY_LABEL, val.label || "Planilha Google Oficial");
             if (sheetActivities.length > 0) {
               localStorage.setItem('saga_ranking_cached_activities', JSON.stringify(sheetActivities));
+            } else {
+              localStorage.removeItem('saga_ranking_cached_activities');
             }
           } catch (e) {
             console.warn("Erro ao salvar cache local:", e);
@@ -343,15 +369,29 @@ export function ouvirRankingRealtime(
 
           onData(dataObj);
         } else {
+          try {
+            localStorage.removeItem(LOCAL_STORAGE_KEY_OPERATORS);
+            localStorage.removeItem(LOCAL_STORAGE_KEY_LABEL);
+            localStorage.removeItem('saga_ranking_cached_activities');
+          } catch {}
           onData(null);
         }
       } else {
-        // Se a referência foi apagada no Firebase, limpa a tela imediatamente
+        // Se a referência foi apagada no Firebase, limpa cache local e a tela imediatamente
+        try {
+          localStorage.removeItem(LOCAL_STORAGE_KEY_OPERATORS);
+          localStorage.removeItem(LOCAL_STORAGE_KEY_LABEL);
+          localStorage.removeItem('saga_ranking_cached_activities');
+        } catch {}
         onData(null);
       }
     },
     (error) => {
-      console.warn("[Firebase RTDB] Erro no listener em tempo real (onValue):", error);
+      if (isPermissionDeniedError(error)) {
+        console.warn("[Firebase RTDB] Acesso negado em /ranking_atual (verifique as regras do Realtime Database no Console do Firebase).");
+      } else {
+        console.warn("[Firebase RTDB] Erro no listener em tempo real (onValue):", error?.message || error);
+      }
       onError?.(error);
     }
   );

@@ -14,6 +14,7 @@ interface HeaderNavProps {
   onLogout?: () => void;
   onOpenGoogleSheetsModal?: () => void;
   onOpenGmailModal?: () => void;
+  firebasePermissionError?: boolean;
 }
 
 export const HeaderNav: React.FC<HeaderNavProps> = ({
@@ -27,7 +28,8 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
   userEmail,
   onLogout,
   onOpenGoogleSheetsModal,
-  onOpenGmailModal
+  onOpenGmailModal,
+  firebasePermissionError = false
 }) => {
   const [showPeriodDropdown, setShowPeriodDropdown] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -111,21 +113,45 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
         {/* Indicador e Botão de Status: Planilha Oficial Vinculada em Tempo Real */}
         <button
           onClick={onOpenGoogleSheetsModal}
-          title="Clique para abrir o Script e sincronizar qualquer Planilha do Google Sheets"
-          className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-300/80 shadow-xs text-emerald-950 backdrop-blur-md transition-all duration-200 cursor-pointer group select-none"
+          title={
+            firebasePermissionError
+              ? "Permissão negada no Firebase RTDB (/ranking_atual). Clique para ver como corrigir as regras."
+              : "Clique para abrir o Script e sincronizar qualquer Planilha do Google Sheets"
+          }
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border shadow-xs backdrop-blur-md transition-all duration-200 cursor-pointer group select-none ${
+            firebasePermissionError
+              ? "bg-red-500/15 hover:bg-red-500/25 border-red-400/80 text-red-950"
+              : "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-300/80 text-emerald-950"
+          }`}
         >
-          <div className="w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center text-white shadow-2xs">
+          <div
+            className={`w-5 h-5 rounded-full flex items-center justify-center text-white shadow-2xs ${
+              firebasePermissionError ? "bg-red-600" : "bg-emerald-600"
+            }`}
+          >
             <svg viewBox="0 0 24 24" className="w-3 h-3 fill-white">
               <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/>
             </svg>
           </div>
           <div className="text-left leading-tight flex items-center gap-1.5">
-            <span className="text-[11px] font-black text-emerald-900 tracking-tight uppercase font-heading">
-              Planilha Vinculada
+            <span
+              className={`text-[11px] font-black tracking-tight uppercase font-heading ${
+                firebasePermissionError ? "text-red-900" : "text-emerald-900"
+              }`}
+            >
+              {firebasePermissionError ? "Permissão Firebase" : "Planilha Vinculada"}
             </span>
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              <span
+                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                  firebasePermissionError ? "bg-red-400" : "bg-emerald-400"
+                }`}
+              ></span>
+              <span
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  firebasePermissionError ? "bg-red-500" : "bg-emerald-500"
+                }`}
+              ></span>
             </span>
           </div>
         </button>

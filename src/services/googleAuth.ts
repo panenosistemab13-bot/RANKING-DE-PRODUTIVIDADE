@@ -7,7 +7,7 @@ export interface AutorizedUser {
   password?: string;
 }
 
-// Lista padrão de usuários iniciais caso o banco esteja vazio
+// Lista padrão de usuários iniciais caso o banco esteja vazio ou com regras restritas
 const DEFAULT_AUTHORIZED_USERS: Record<string, AutorizedUser> = {
   "admin": {
     "email": "panenosistemab13@gmail.com",
@@ -29,7 +29,7 @@ let authSuccessListener: ((user: { email: string; displayName?: string }, token:
 let authFailureListener: (() => void) | null = null;
 
 /**
- * Inicializa a lista de usuários no banco de dados se estiver vazia
+ * Inicializa a lista de usuários no banco de dados se estiver vazia e acessível
  */
 export const garantirUsuariosIniciais = async () => {
   try {
@@ -39,7 +39,6 @@ export const garantirUsuariosIniciais = async () => {
       await set(dbRef, DEFAULT_AUTHORIZED_USERS);
       console.log('[Auth] Usuários padrão de inicialização criados no Firebase!');
     } else {
-      // Atualiza a senha de operacoes no banco apenas se permitido pelas regras do RTDB
       const opPassRef = ref(rtdb, 'usuarios_autorizados/operacoes/password');
       await set(opPassRef, 'ranking3c26');
 
@@ -64,10 +63,9 @@ export const initAuth = (
   authSuccessListener = onAuthSuccess || null;
   authFailureListener = onAuthFailure || null;
 
-  // Verifica se há credenciais salvas no localStorage
   const savedEmail = localStorage.getItem('saga_logged_user_email');
   const savedName = localStorage.getItem('saga_logged_user_name');
-  
+
   if (savedEmail && savedName) {
     cachedUserEmail = savedEmail;
     cachedUserName = savedName;
@@ -78,7 +76,6 @@ export const initAuth = (
     if (onAuthFailure) onAuthFailure();
   }
 
-  // Retorna uma função de unsubscribe fictícia
   return () => {
     authSuccessListener = null;
     authFailureListener = null;
@@ -144,7 +141,7 @@ export const googleSignIn = async (): Promise<any> => {
 };
 
 /**
- * Obtém o token de acesso em cache (fictício para satisfazer o googleSheets)
+ * Obtém o token de acesso em cache
  */
 export const getAccessToken = async (): Promise<string | null> => {
   return sessionStorage.getItem('saga_oauth_access_token');
@@ -178,4 +175,3 @@ export const logoutGoogle = async () => {
  */
 export const googleSignOut = logoutGoogle;
 export const initGoogleAuth = initAuth;
-

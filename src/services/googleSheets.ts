@@ -119,7 +119,7 @@ function obterFirebaseUrl() {
   var propUrl = PropertiesService.getScriptProperties().getProperty("FIREBASE_DB_URL");
   var baseUrl = propUrl && propUrl.trim() !== "" 
     ? propUrl.trim() 
-    : "https://ranking-produtividade-default-rtdb.firebaseio.com";
+    : "https://produtividade-4b055-default-rtdb.firebaseio.com";
   
   // Limpa trailing slash
   baseUrl = baseUrl.replace(/\\/+$/, "");
@@ -132,20 +132,49 @@ function obterFirebaseUrl() {
 
 function onOpen() {
   try {
-    const ui = SpreadsheetApp.getUi();
+    var ui = SpreadsheetApp.getUi();
     ui.createMenu('⚡ SAGA WMS')
       .addItem('🚀 Sincronizar com App SAGA (Agora)', 'sincronizarComAppSaga')
       .addSeparator()
+      .addItem('⚡ Ativar Sincronização Automática (Edição/Exclusão)', 'ativarGatilhoEdicao')
       .addItem('⏰ Agendar Sincronização por Tempo (A cada hora)', 'agendarSincronizacaoAutomatica')
-      .addItem('⚡ Ativar Sincronização Instantânea em Edições', 'ativarGatilhoEdicao')
       .addToUi();
   } catch (e) {
     Logger.log("Erro no onOpen: " + e.toString());
   }
 }
 
-function sincronizarComAppSaga() {
-  var ui = SpreadsheetApp.getUi();
+function enviarPayloadFirebase(payload, isTrigger, ui) {
+  var targetUrl = obterFirebaseUrl();
+  var options = {
+    method: 'put',
+    contentType: 'application/json',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  };
+
+  var response = UrlFetchApp.fetch(targetUrl, options);
+  var code = response.getResponseCode();
+
+  if (code === 200) {
+    if (!isTrigger && ui) {
+      ui.alert('✅ SUCESSO!\n\n' + payload.totalOperators + ' colaboradores sincronizados com sucesso no Firebase Realtime Database!\n\nNó Firebase: /ranking_atual');
+    } else {
+      Logger.log('Sincronização automática concluída: ' + payload.totalOperators + ' colaboradores.');
+    }
+  } else {
+    var msg = '⚠️ Erro Firebase (Código ' + code + '): ' + response.getContentText();
+    Logger.log(msg);
+    if (!isTrigger && ui) ui.alert(msg);
+  }
+}
+
+function sincronizarComAppSaga(e) {
+  var isTrigger = !!(e && (e.source || e.triggerUid || e.changeType || e.range || e.year));
+  var ui = null;
+  if (!isTrigger) {
+    try { ui = SpreadsheetApp.getUi(); } catch (errUi) {}
+  }
 
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -163,14 +192,22 @@ function sincronizarComAppSaga() {
     }
 
     if (!sheet) {
-      if (ui) ui.alert('⚠️ Não foi encontrada a aba com o nome "PRODUTIVIDADE" nesta planilha!\n\nO aplicativo SAGA WMS está configurado para puxar sempre da aba "PRODUTIVIDADE". Por favor, renomeie ou crie a aba "PRODUTIVIDADE".');
+      if (!isTrigger && ui) ui.alert('⚠️ Não foi encontrada a aba com o nome "PRODUTIVIDADE" nesta planilha!\n\nO aplicativo SAGA WMS está configurado para puxar sempre da aba "PRODUTIVIDADE". Por favor, renomeie ou crie a aba "PRODUTIVIDADE".');
       return;
     }
 
     var data = sheet.getDataRange().getValues();
 
     if (!data || data.length < 2) {
-      if (ui) ui.alert('⚠️ A planilha está vazia ou possui apenas o cabeçalho.');
+      enviarPayloadFirebase({
+        operators: [],
+        activities: [],
+        label: "PLANILHA GOOGLE SHEETS SAGA • " + sheet.getName() + " (Vazia)",
+        updatedAt: new Date().toISOString(),
+        totalOperators: 0,
+        totalProductivity: 0,
+        totalMovements: 0
+      }, isTrigger, ui);
       return;
     }
 
@@ -335,7 +372,15 @@ function sincronizarComAppSaga() {
 
     var keys = Object.keys(rankingMap);
     if (keys.length === 0) {
-      if (ui) ui.alert('⚠️ Nenhum colaborador válido encontrado na planilha.\nVerifique se a coluna de NOME/FUNCIONÁRIO está preenchida corretamente.');
+      enviarPayloadFirebase({
+        operators: [],
+        activities: [],
+        label: "PLANILHA GOOGLE SHEETS SAGA • " + sheet.getName() + " (Sem registros)",
+        updatedAt: new Date().toISOString(),
+        totalOperators: 0,
+        totalProductivity: 0,
+        totalMovements: 0
+      }, isTrigger, ui);
       return;
     }
 
@@ -391,25 +436,11 @@ function sincronizarComAppSaga() {
       totalMovements: totalGeral
     };
 
-    var targetUrl = obterFirebaseUrl();
-    var options = {
-      method: 'put',
-      contentType: 'application/json',
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true
-    };
-
-    var response = UrlFetchApp.fetch(targetUrl, options);
-    var code = response.getResponseCode();
-
-    if (code === 200) {
-      if (ui) ui.alert('✅ SUCESSO!\n\n' + operators.length + ' colaboradores válidos sincronizados com sucesso no Firebase Realtime Database!\n\nNó Firebase: /ranking_atual');
-    } else {
-      if (ui) ui.alert('⚠️ Resposta do Servidor (Código ' + code + '):\n' + response.getContentText());
-    }
+    enviarPayloadFirebase(payload, isTrigger, ui);
 
   } catch (err) {
-    if (ui) ui.alert('❌ ERRO NO SCRIPT:\n\n' + err.toString());
+    Logger.log('❌ ERRO NO SCRIPT: ' + err.toString());
+    if (!isTrigger && ui) ui.alert('❌ ERRO NO SCRIPT:\n\n' + err.toString());
   }
 }
 
@@ -429,13 +460,28 @@ function agendarSincronizacaoAutomatica() {
 function ativarGatilhoEdicao() {
   var ui = SpreadsheetApp.getUi();
   try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var triggers = ScriptApp.getProjectTriggers();
+    for (var i = 0; i < triggers.length; i++) {
+      if (triggers[i].getHandlerFunction() === 'sincronizarComAppSaga') {
+        ScriptApp.deleteTrigger(triggers[i]);
+      }
+    }
+
     ScriptApp.newTrigger('sincronizarComAppSaga')
-      .forSpreadsheet(SpreadsheetApp.getActiveSpreadsheet())
+      .forSpreadsheet(ss)
+      .onEdit()
+      .create();
+
+    ScriptApp.newTrigger('sincronizarComAppSaga')
+      .forSpreadsheet(ss)
       .onChange()
       .create();
-    if (ui) ui.alert('⚡ Gatilho ativado! Qualquer alteração ou deleção de linha na planilha sincronizará instantaneamente com o Firebase!');
+
+    sincronizarComAppSaga({ triggerUid: 'initial' });
+    if (ui) ui.alert('⚡ Gatilhos ativados! Qualquer edição, limpeza de célula ou exclusão de linha sincronizará instantaneamente com o app!');
   } catch (e) {
-    if (ui) ui.alert('❌ Erro ao criar gatilho de edição: ' + e.toString());
+    if (ui) ui.alert('❌ Erro ao criar gatilhos de edição: ' + e.toString());
   }
 }
 `;

@@ -23,18 +23,38 @@ import { OperatorSummary } from '../types';
 
 const CORRECT_PASSWORD = '#trescafe2029';
 
+const RTDB_RULES_JSON = `{
+  "rules": {
+    "ranking_atual": {
+      ".read": true,
+      ".write": true
+    },
+    "historico": {
+      ".read": true,
+      ".write": true
+    },
+    "config": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}`;
+
 interface ModalGoogleSheetsScriptProps {
   isOpen: boolean;
   onClose: () => void;
   onImportData: (operators: OperatorSummary[], label: string) => void;
+  firebasePermissionError?: boolean;
 }
 
 export const ModalGoogleSheetsScript: React.FC<ModalGoogleSheetsScriptProps> = ({
   isOpen,
   onClose,
-  onImportData
+  onImportData,
+  firebasePermissionError = false
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copiedRules, setCopiedRules] = useState(false);
   const [sheetInput, setSheetInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -46,6 +66,12 @@ export const ModalGoogleSheetsScript: React.FC<ModalGoogleSheetsScriptProps> = (
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const handleCopyRules = () => {
+    navigator.clipboard.writeText(RTDB_RULES_JSON);
+    setCopiedRules(true);
+    setTimeout(() => setCopiedRules(false), 3000);
+  };
 
   const handlePasswordSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -141,6 +167,39 @@ export const ModalGoogleSheetsScript: React.FC<ModalGoogleSheetsScriptProps> = (
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {/* Alerta de Permissão Expirada no Firebase RTDB */}
+        {firebasePermissionError && (
+          <div className="mx-4 mt-3 p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-left space-y-2 shrink-0">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 text-red-300 font-black text-[11px] uppercase">
+                <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+                <span>Firebase Realtime Database bloqueou leitura/gravação (permission_denied)</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyRules}
+                className="px-2.5 py-1 rounded-lg bg-red-500 hover:bg-red-400 text-white font-black text-[10px] flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+              >
+                {copiedRules ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedRules ? 'Regras Copiadas!' : 'Copiar Regras JSON'}</span>
+              </button>
+            </div>
+            <p className="text-[10.5px] text-red-200/90 leading-snug">
+              As regras do banco <code className="bg-slate-950 px-1 rounded text-amber-300">produtividade-4b055-default-rtdb</code> estão bloqueando o acesso. Para ativar a sincronização (inclusões e exclusões da planilha), cole as regras copiadas no{' '}
+              <a
+                href="https://console.firebase.google.com/project/produtividade-4b055/database/produtividade-4b055-default-rtdb/rules"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-0.5"
+              >
+                Console do Firebase (Regras RTDB)
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>{' '}
+              e clique em <strong>Publicar</strong>.
+            </p>
+          </div>
+        )}
 
         {/* =========================================================================
             TELA DE SENHA SE BLOQUEADO (DESIGN COMPACTO, ELEGANTE & COM ZOOM CORRETO)
@@ -347,7 +406,7 @@ export const ModalGoogleSheetsScript: React.FC<ModalGoogleSheetsScriptProps> = (
               </div>
               <ul className="text-[10.5px] text-slate-300 space-y-1 list-disc pl-4 leading-snug">
                 <li>
-                  <strong className="text-white">Propriedades do Apps Script:</strong> Chave <code className="bg-slate-950 px-1 py-0.2 rounded text-amber-300 font-mono text-[10px]">FIREBASE_DB_URL</code> com valor <code className="bg-slate-950 px-1 py-0.2 rounded text-emerald-300 font-mono text-[10px]">https://ranking-produtividade-default-rtdb.firebaseio.com</code>.
+                  <strong className="text-white">Propriedades do Apps Script:</strong> Chave <code className="bg-slate-950 px-1 py-0.2 rounded text-amber-300 font-mono text-[10px]">FIREBASE_DB_URL</code> com valor <code className="bg-slate-950 px-1 py-0.2 rounded text-emerald-300 font-mono text-[10px]">https://produtividade-4b055-default-rtdb.firebaseio.com</code>.
                 </li>
                 <li>
                   <strong className="text-white">Regras do Firebase RTDB:</strong> <code className="bg-slate-950 px-1 py-0.2 rounded text-emerald-300 font-mono text-[10px]">{`{".read": true, ".write": true}`}</code>.

@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function ownEmailNormalized() {
+      return request.auth.token.email.lower();
+    }
+
+    function ownEmailSafeId() {
+      return ownEmailNormalized().replace('[^a-z0-9_-]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && ownEmailNormalized() == 'panenosistemab13@gmail.com';
+    }
+
+    function isOwnEmailDoc(emailId) {
+      return isSignedIn() && emailId == ownEmailSafeId();
+    }
+
+    function isAuthorizedMember() {
+      return isBootstrappedAdmin() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/authorized_emails/$(ownEmailSafeId()))
+        && get(/databases/$(database)/documents/authorized_emails/$(ownEmailSafeId())).data.active == true
+      );
+    }
+
+    // Validation blueprint for AuthorizedEmail
+    function isValidAuthorizedEmail(data, emailId) {
+      return data.keys().hasAll([
+          'email', 'name', 'role', 'active', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'name', 'role', 'active', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 128
+        && data.email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$')
+        && emailId == data.email.replace('[^a-z0-9_-]', '_')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.role is string
+        && (data.role == 'admin' || data.role == 'operador')
+        && data.active is bool
+        && data.createdByUid is string
+        && data.createdByUid.size() >= 1
+        && data.createdByUid.size() <= 128
+        && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdByEmail is string
+        && data.createdByEmail.size() >= 5
+        && data.createdByEmail.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /authorized_emails/{emailId} {
+      allow get: if isValidId(emailId) && (
+        isOwnEmailDoc(emailId)
+        || isBootstrappedAdmin()
+        || (resource != null && isSignedIn() && existing().createdByUid == request.auth.uid)
+      );
+
+      allow list: if isBootstrappedAdmin() || (
+        isSignedIn()
+        && (existing().createdByUid == request.auth.uid || existing().email == ownEmailNormalized())
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(emailId)
+        && isValidAuthorizedEmail(incoming(), emailId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdByEmail == ownEmailNormalized()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isBootstrappedAdmin() || (incoming().role == 'operador' && isAuthorizedMember()));
+
+      allow update: if isSignedIn()
+        && isValidId(emailId)
+        && isValidAuthorizedEmail(incoming(), emailId)
+        && incoming().email == existing().email
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByEmail == existing().createdByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt'])
+            && !(existing().email == 'panenosistemab13@gmail.com' && incoming().active == false))
+          || (existing().createdByUid == request.auth.uid
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'active', 'updatedAt'])
+            && isAuthorizedMember())
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(emailId)
+        && existing().email != 'panenosistemab13@gmail.com'
+        && (isBootstrappedAdmin() || (existing().createdByUid == request.auth.uid && isAuthorizedMember()));
+    }
+  }
+}

@@ -9,7 +9,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { ModalGoogleSheetsScript } from './components/ModalGoogleSheetsScript';
 import { EMPTY_OPERATORS, EMPTY_KPIS } from './data/productivityData';
 import { OperatorSummary, DashboardKPIs, PeriodPreset } from './types';
-import { ouvirRankingRealtime, carregarCacheLocal, salvarRankingRealtime, app } from './services/firebase';
+import { ouvirRankingRealtime, carregarCacheLocal, salvarRankingRealtime, isPermissionDeniedError, app } from './services/firebase';
 import { importarRankingDeSheets, FIXED_SPREADSHEET_ID } from './services/googleSheets';
 import { normalizarAtividade, parseDataBRTimestamp, matchActivity, isMovimentacaoUma } from './utils/rankingPdfParser';
 import { obterTurnoColaborador, salvarTurnoCustomizado } from './utils/turnos';
@@ -134,6 +134,7 @@ export default function App() {
     return null;
   });
   const [isFirebaseConnected, setIsFirebaseConnected] = useState<boolean>(true);
+  const [firebasePermissionError, setFirebasePermissionError] = useState<boolean>(false);
 
   // Listen to Firebase Realtime Database in real time (onValue WebSocket)
   useEffect(() => {
@@ -149,9 +150,13 @@ export default function App() {
           setCustomLabel(null);
         }
         setIsFirebaseConnected(true);
+        setFirebasePermissionError(false);
       },
       (err) => {
-        console.warn("[Firebase Realtime Database] Erro de conexão WebSocket:", err);
+        setIsFirebaseConnected(false);
+        if (isPermissionDeniedError(err)) {
+          setFirebasePermissionError(true);
+        }
       }
     );
 
@@ -406,6 +411,7 @@ export default function App() {
                 userEmail={userEmail}
                 onLogout={handleLogout}
                 onOpenGoogleSheetsModal={() => setIsGoogleSheetsModalOpen(true)}
+                firebasePermissionError={firebasePermissionError}
               />
 
               {/* =========================================================================
@@ -494,6 +500,7 @@ export default function App() {
         isOpen={isGoogleSheetsModalOpen}
         onClose={() => setIsGoogleSheetsModalOpen(false)}
         onImportData={handleImportCustomData}
+        firebasePermissionError={firebasePermissionError}
       />
     </div>
   );
